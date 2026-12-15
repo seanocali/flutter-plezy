@@ -1,0 +1,89 @@
+name: Build Windows engine
+
+on:
+  push:
+    branches: [codex/flutter-3.50.3]
+    paths:
+      - .github/workflows/build-windows.yml
+      - engine.py
+      - versions/3.50.3/build.py
+      - versions/3.50.3/sdk.lock
+      - versions/3.50.3/patches/windows/**
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile ${{ matrix.variant }}
+    runs-on: windows-2025-vs2026
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [host_release, host_debug, host_release_arm64, host_debug_arm64]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      DEPOT_TOOLS_METRICS: '0'
+      GYP_MSVS_VERSION: '2026'
+      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: 'true'
+      GIT_CONFIG_KEY_1: core.autocrlf
+      GIT_CONFIG_VALUE_1: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the Visual Studio C++ toolchain
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -version '[18.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio 2026 C++ tools for x64 and ARM64 are missing' }
+          "GYP_MSVS_OVERRIDE_PATH=$vs" >> $env:GITHUB_ENV
+          Get-PSDrive -PSProvider FileSystem
+      - name: Download and patch Flutter sources
+        shell: pwsh
+        run: |
+          git config --global user.name 'Plebeian engine build'
+          git config --global user.email 'plebeian-engine-build@users.noreply.github.com'
+          python -u engine.py fetch 3.50.3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -u engine.py apply 3.50.3 --platform windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compile engine
+        shell: pwsh
+        run: python -u engine.py build 3.50.3 $env:VARIANT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.variant }}
+          path: out/3.50.3/${{ matrix.variant }}/zip_archives/**/windows-*-flutter.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  package:
+    runs-on: ubuntu-24.04
+    needs: compile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-*
+          path: artifacts
+      - name: Package and hash Windows engine
+        run: |
+          for variant in host_release host_debug host_release_arm64 host_debug_arm64; do
+            mkdir -p "out/3.50.3/$variant"
+            mv "artifacts/windows-$variant" "out/3.50.3/$variant/zip_archives"
+          done
+          python3 engine.py package 3.50.3 --platform windows
+          cd out/packages
+          sha256sum flutter-plezy-windows-3.50.3.zip > flutter-plezy-windows-3.50.3.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-plezy-windows-3.50.3
+          path: out/packages/flutter-plezy-windows-3.50.3.*
+          compression-level: 0
+          if-no-files-found: error
