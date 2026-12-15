@@ -4,8 +4,11 @@ on:
   push:
     branches: [codex/flutter-3.50.3]
     paths:
+      - .github/workflows/build-tvos.yml
       - engine.py
-      - versions/3.50.3/**
+      - versions/3.50.3/build.py
+      - versions/3.50.3/sdk.lock
+      - versions/3.50.3/patches/tvos/**
 
 permissions:
   contents: read
@@ -13,7 +16,7 @@ permissions:
 jobs:
   compile:
     name: Compile ${{ matrix.variant }}
-    runs-on: macos-26
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
