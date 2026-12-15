@@ -1,0 +1,53 @@
+From e565c192da5cabfcedaf9923421d1e75df0ac094 Mon Sep 17 00:00:00 2001
+From: edde746 <86283021+edde746@users.noreply.github.com>
+Date: Thu, 23 Apr 2026 23:06:00 +0200
+Subject: [PATCH 28/54] tvos: guard UIApplicationShortcutItem and Logger tvOS
+ branch
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/common/framework/Source/Logger.swift b/engine/src/flutter/shell/platform/darwin/common/framework/Source/Logger.swift
+index a4db8d8f..798bbdd5 100644
+--- a/engine/src/flutter/shell/platform/darwin/common/framework/Source/Logger.swift
++++ b/engine/src/flutter/shell/platform/darwin/common/framework/Source/Logger.swift
+@@ -73,13 +73,15 @@ import Foundation
+   }
+ 
+   override convenience init() {
+-    #if os(iOS)
+-      // On iOS, the user has no access to stdout.
++    #if os(iOS) || os(tvOS)
++      // On iOS and tvOS, the user has no access to stdout.
+       // Output can be read from the log by the user or the `flutter` tool.
+       self.init(outputWriter: SyslogOutputWriter(), logLevel: .info)
+     #elseif os(macOS)
+       // On macOS, both the user and the tool read from stdout.
+       self.init(outputWriter: StdoutOutputWriter(), logLevel: .info)
++    #else
++      self.init(outputWriter: StdoutOutputWriter(), logLevel: .info)
+     #endif
+   }
+ 
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Headers/FlutterSceneLifeCycle.h b/engine/src/flutter/shell/platform/darwin/ios/framework/Headers/FlutterSceneLifeCycle.h
+index 72f1568a..b531cfad 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Headers/FlutterSceneLifeCycle.h
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Headers/FlutterSceneLifeCycle.h
+@@ -94,7 +94,8 @@ API_AVAILABLE(ios(13.0))
+  */
+ - (BOOL)windowScene:(UIWindowScene*)windowScene
+     performActionForShortcutItem:(UIApplicationShortcutItem*)shortcutItem
+-               completionHandler:(void (^)(BOOL succeeded))completionHandler;
++               completionHandler:(void (^)(BOOL succeeded))completionHandler
++    API_UNAVAILABLE(tvos);
+ 
+ @end
+ 
+@@ -196,7 +197,8 @@ API_AVAILABLE(ios(13.0))
+  */
+ - (void)windowScene:(UIWindowScene*)windowScene
+     performActionForShortcutItem:(UIApplicationShortcutItem*)shortcutItem
+-               completionHandler:(void (^)(BOOL succeeded))completionHandler;
++               completionHandler:(void (^)(BOOL succeeded))completionHandler
++    API_UNAVAILABLE(tvos);
+ 
+ @end
+ 

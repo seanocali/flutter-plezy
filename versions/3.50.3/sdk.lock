@@ -1,0 +1,11 @@
+# Flutter 3.50.3 and its DEPS pins.
+FLUTTER_VERSION=3.50.3
+ENGINE_REPO=https://github.com/flutter/flutter.git
+ENGINE_REF=3.50.3
+ENGINE_COMMIT=493b58a7f990b9f69491a0116208c713946ece77
+DART_REPO=https://dart.googlesource.com/sdk.git
+DART_COMMIT=a1c36d80a694895d4174b7229251261d7d524d2d
+SKIA_REPO=https://skia.googlesource.com/skia.git
+SKIA_COMMIT=0e5d8d1be81b22f5529a41cf4810dd89b63527ba
+PERFETTO_REPO=https://chromium.googlesource.com/external/github.com/google/perfetto
+PERFETTO_COMMIT=13ce0c9e13b0940d2476cd0cff2301708a9a2e2b

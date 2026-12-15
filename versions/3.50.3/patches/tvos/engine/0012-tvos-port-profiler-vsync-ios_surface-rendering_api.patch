@@ -1,0 +1,146 @@
+From b1cfe54f8e6876e83bce692154c3560140ba0416 Mon Sep 17 00:00:00 2001
+From: edde746 <86283021+edde746@users.noreply.github.com>
+Date: Thu, 23 Apr 2026 22:00:50 +0200
+Subject: [PATCH 12/54] tvos: port profiler, vsync, ios_surface, rendering_api
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/VSyncClient.swift b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/VSyncClient.swift
+index ae1aec59..7e2346a7 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/VSyncClient.swift
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/VSyncClient.swift
+@@ -91,17 +91,25 @@ class VSyncClient: NSObject {
+     guard let link = displayLink else { return }
+ 
+     let maxFrameRate = max(requestedRate, VSyncClient.defaultRefreshRate)
+-    let minFrameRate = max(maxFrameRate / 2.0, VSyncClient.defaultRefreshRate)
+-
+-    if #available(iOS 15.0, *) {
+-      link.preferredFrameRateRange = CAFrameRateRange(
+-        minimum: Float(minFrameRate),
+-        maximum: Float(maxFrameRate),
+-        preferred: Float(maxFrameRate)
+-      )
+-    } else {
++
++    #if os(tvOS)
++      // tvos: preferredFrameRateRange needs tvOS 15 and the deployment target
++      // is lower; the port always uses preferredFramesPerSecond on TV
++      // (mirrors the pre-Swift ObjC patch).
+       link.preferredFramesPerSecond = Int(maxFrameRate)
+-    }
++    #else
++      let minFrameRate = max(maxFrameRate / 2.0, VSyncClient.defaultRefreshRate)
++
++      if #available(iOS 15.0, *) {
++        link.preferredFrameRateRange = CAFrameRateRange(
++          minimum: Float(minFrameRate),
++          maximum: Float(maxFrameRate),
++          preferred: Float(maxFrameRate)
++        )
++      } else {
++        link.preferredFramesPerSecond = Int(maxFrameRate)
++      }
++    #endif
+   }
+ 
+   /// Resumes the display link to begin receiving vsync callback ticks.
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/profiler_metrics_ios.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/profiler_metrics_ios.mm
+index 0a4ba99a..16fb3db7 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/profiler_metrics_ios.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/profiler_metrics_ios.mm
+@@ -58,6 +58,7 @@ namespace {
+ #if FLUTTER_RUNTIME_MODE == FLUTTER_RUNTIME_MODE_DEBUG || \
+     FLUTTER_RUNTIME_MODE == FLUTTER_RUNTIME_MODE_PROFILE
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ std::optional<GpuUsageInfo> FindGpuUsageInfo(io_iterator_t iterator) {
+   for (fml::CFRef<io_registry_entry_t> reg_entry(IOIteratorNext(iterator)); reg_entry.Get();
+        reg_entry.Reset(IOIteratorNext(iterator))) {
+@@ -77,18 +78,22 @@ std::optional<GpuUsageInfo> FindGpuUsageInfo(io_iterator_t iterator) {
+   }
+   return std::nullopt;
+ }
++#endif
+ 
+ [[maybe_unused]] std::optional<GpuUsageInfo> FindSimulatorGpuUsageInfo() {
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+   io_iterator_t io_iterator;
+   if (IOServiceGetMatchingServices(kIOMasterPortDefault, IOServiceNameMatching("IntelAccelerator"),
+                                    &io_iterator) == kIOReturnSuccess) {
+     fml::CFRef<io_iterator_t> iterator(io_iterator);
+     return FindGpuUsageInfo(iterator.Get());
+   }
++#endif
+   return std::nullopt;
+ }
+ 
+ [[maybe_unused]] std::optional<GpuUsageInfo> FindDeviceGpuUsageInfo() {
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+   io_iterator_t io_iterator;
+   if (IOServiceGetMatchingServices(kIOMasterPortDefault, IOServiceNameMatching("sgx"),
+                                    &io_iterator) == kIOReturnSuccess) {
+@@ -106,6 +111,7 @@ std::optional<GpuUsageInfo> FindGpuUsageInfo(io_iterator_t iterator) {
+       }
+     }
+   }
++#endif
+   return std::nullopt;
+ }
+ 
+@@ -120,6 +126,8 @@ std::optional<GpuUsageInfo> PollGpuUsage() {
+   return FindSimulatorGpuUsageInfo();
+ #elif TARGET_OS_IOS
+   return FindDeviceGpuUsageInfo();
++#elif TARGET_OS_TV
++  return std::nullopt;
+ #endif  // TARGET_IPHONE_SIMULATOR
+ }
+ }  // namespace
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm
+index 793b7a3b..08e41c47 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm
+@@ -101,3 +101,4 @@ CFTimeInterval VsyncWaiterIOS::SnapDuration(CFTimeInterval duration, double max_
+ }
+ 
+ }  // namespace flutter
++
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/ios_surface.mm b/engine/src/flutter/shell/platform/darwin/ios/ios_surface.mm
+index 37e9cf6b..e8c8caa8 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/ios_surface.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/ios_surface.mm
+@@ -21,12 +21,15 @@ std::unique_ptr<IOSSurface> IOSSurface::Create(const std::shared_ptr<IOSContext>
+   FML_DCHECK(context);
+ 
+   if (@available(iOS METAL_IOS_VERSION_BASELINE, *)) {
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wunguarded-availability-new"
+     if ([layer isKindOfClass:[CAMetalLayer class]]) {
+       return std::make_unique<IOSSurfaceMetalImpeller>(
+           static_cast<CAMetalLayer*>(layer),  // Metal layer
+           context                             // context
+       );
+     }
++#pragma GCC diagnostic pop
+   }
+   // The layer MUST be a CAMetalLayer or FlutterMetalLayer, which overrides
+   // isKindOfClass to return true for the above check. Anything else means the
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/rendering_api_selection.mm b/engine/src/flutter/shell/platform/darwin/ios/rendering_api_selection.mm
+index 1417099d..af1a797f 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/rendering_api_selection.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/rendering_api_selection.mm
+@@ -22,10 +22,14 @@ namespace {
+ 
+ bool IsMetalAvailable() {
+   bool ios_version_supports_metal = false;
++#ifdef TARGET_OS_TV
++  ios_version_supports_metal = true;  // min tvos GPU Family is same as iOS GPU family 2
++#else
+   if (@available(iOS METAL_IOS_VERSION_BASELINE, *)) {
+     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+     ios_version_supports_metal = [device supportsFeatureSet:MTLFeatureSet_iOS_GPUFamily1_v3];
+   }
++#endif
+   return ios_version_supports_metal;
+ }
+ 

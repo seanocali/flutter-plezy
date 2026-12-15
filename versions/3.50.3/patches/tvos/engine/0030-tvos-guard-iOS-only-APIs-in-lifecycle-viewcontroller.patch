@@ -1,0 +1,147 @@
+From ed19a8357454b7133a9ed39f869c91a8a20d5e16 Mon Sep 17 00:00:00 2001
+From: edde746 <86283021+edde746@users.noreply.github.com>
+Date: Thu, 23 Apr 2026 23:15:02 +0200
+Subject: [PATCH 30/54] tvos: guard iOS-only APIs in
+ lifecycle/viewcontroller/bridge
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.h b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.h
+index 14dd6dd5..79be694c 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.h
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.h
+@@ -14,10 +14,12 @@
+ - (instancetype)initWithEngine:(FlutterEngine*)engine NS_DESIGNATED_INITIALIZER;
+ - (void)handleMethodCall:(FlutterMethodCall*)call result:(FlutterResult)result;
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)showShareViewController:(NSString*)content;
+ - (void)searchWeb:(NSString*)searchTerm;
+ - (void)showLookUpViewController:(NSString*)term;
+ - (void)showTranslateViewControllerForTerm:(NSString*)term;
++#endif
+ @end
+ 
+ namespace flutter {
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPluginAppLifeCycleDelegate.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPluginAppLifeCycleDelegate.mm
+index 4d48ef3b..4afae332 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPluginAppLifeCycleDelegate.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPluginAppLifeCycleDelegate.mm
+@@ -205,9 +205,11 @@ static NSDictionary<UIApplicationLaunchOptionsKey, id>* ConvertConnectionOptions
+   NSMutableDictionary<UIApplicationLaunchOptionsKey, id>* convertedOptions =
+       [NSMutableDictionary dictionary];
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+   if (connectionOptions.shortcutItem) {
+     convertedOptions[UIApplicationLaunchOptionsShortcutItemKey] = connectionOptions.shortcutItem;
+   }
++#endif
+   if (connectionOptions.sourceApplication) {
+     convertedOptions[UIApplicationLaunchOptionsSourceApplicationKey] =
+         connectionOptions.sourceApplication;
+@@ -544,9 +546,11 @@ static NSDictionary<UIApplicationOpenURLOptionsKey, id>* ConvertOptions(
+     convertedOptions[UIApplicationOpenURLOptionsAnnotationKey] = options.annotation;
+   }
+   convertedOptions[UIApplicationOpenURLOptionsOpenInPlaceKey] = @(options.openInPlace);
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+   if (options.eventAttribution) {
+     convertedOptions[UIApplicationOpenURLOptionsEventAttributionKey] = options.eventAttribution;
+   }
++#endif
+   return convertedOptions;
+ }
+ 
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
+index 5680dffb..a46561e5 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
+@@ -94,7 +94,9 @@ typedef struct MouseState {
+ @property(nonatomic, strong) FlutterSplashScreenManager* splashScreenManager;
+ 
+ @property(nonatomic, assign) UIInterfaceOrientationMask orientationPreferences;
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ @property(nonatomic, assign) UIStatusBarStyle statusBarStyle;
++#endif
+ @property(nonatomic, assign) BOOL initialized;
+ @property(nonatomic, assign) BOOL engineNeedsLaunch;
+ @property(nonatomic, assign) BOOL awokenFromNib;
+@@ -168,8 +170,6 @@ typedef struct MouseState {
+ /// Called when the first frame has been rendered. Invokes any registered first-frame callback.
+ - (void)onFirstFrameRendered;
+ 
+-/// Handles updating viewport metrics on keyboard animation.
+-
+ @end
+ 
+ @implementation FlutterViewController {
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController_Internal.h b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController_Internal.h
+index 39cfd9bc..4f173291 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController_Internal.h
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController_Internal.h
+@@ -39,6 +39,7 @@ extern NSNotificationName const FlutterViewControllerShowHomeIndicator;
+ @property(nonatomic, strong) id<FlutterKeyboardInsetManagerProtocol> keyboardInsetManager;
+ @property(nonatomic, readwrite) NSString* applicationLocale;
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ /**
+  * @brief Whether the status bar is preferred hidden.
+  *
+@@ -47,6 +48,7 @@ extern NSNotificationName const FlutterViewControllerShowHomeIndicator;
+  *        of the app project is `false`.
+  */
+ @property(nonatomic, assign, readwrite) BOOL prefersStatusBarHidden;
++#endif
+ 
+ @property(nonatomic, readonly) FlutterPlatformViewsController* platformViewsController;
+ 
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm
+index 605e05e7..e515669c 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm
+@@ -130,7 +130,8 @@ void AccessibilityBridge::UpdateSemantics(
+   // Reset stale focus before processing the update.
+   if (last_focused_semantics_object_id_ != kSemanticObjectIdInvalid) {
+     SemanticsObject* object = objects_[@(last_focused_semantics_object_id_)];
+-    if (!object || !object.node.HasFlag(flutter::SemanticsFlags::kIsFocused)) {
++    if (!object ||
++        object.node.flags.isFocused != flutter::SemanticsTristate::kTrue) {
+       last_focused_semantics_object_id_ = kSemanticObjectIdInvalid;
+     }
+   }
+@@ -146,7 +147,7 @@ void AccessibilityBridge::UpdateSemantics(
+ 
+ #if defined(TARGET_OS_TV) && TARGET_OS_TV
+     // Store focus uid, this could be changed in this update.
+-    if (node.HasFlag(flutter::SemanticsFlags::kIsFocused) &&
++    if (node.flags.isFocused == flutter::SemanticsTristate::kTrue &&
+         (object.accessibilityLabel != nil && object.accessibilityLabel.length > 0)) {
+       last_focused_semantics_object_id_ = node.id;
+     }
+@@ -268,7 +269,8 @@ void AccessibilityBridge::UpdateSemantics(
+ 
+ #if defined(TARGET_OS_TV) && TARGET_OS_TV
+   // tvOS presents the selected semantics through one view-based focus item.
+-  FlutterAccessibilitySelectionView* overlay = [view_controller_ getAccessibilitySelectionVliew];
++  FlutterAccessibilitySelectionView* overlay =
++      (FlutterAccessibilitySelectionView*)[view_controller_ getAccessibilitySelectionView];
+   if (overlay) {
+     SemanticsObject* focused = root ? objects_[@(last_focused_semantics_object_id_)] : nil;
+     [overlay updateSemantics:focused];
+@@ -469,7 +471,8 @@ void AccessibilityBridge::ClearAccessibilityElementsIfOwnedByBridge(UIView* view
+     return;
+   }
+ #if defined(TARGET_OS_TV) && TARGET_OS_TV
+-  FlutterAccessibilitySelectionView* overlay = [view_controller_ getAccessibilitySelectionVliew];
++  FlutterAccessibilitySelectionView* overlay =
++      (FlutterAccessibilitySelectionView*)[view_controller_ getAccessibilitySelectionView];
+   if (overlay && view.accessibilityElements.firstObject == overlay) {
+     view.accessibilityElements = nil;
+   }
+@@ -491,7 +494,7 @@ void AccessibilityBridge::UpdateAccessibilityElementsForCurrentView() {
+     return;
+   }
+ #if defined(TARGET_OS_TV) && TARGET_OS_TV
+-  id accessibilityContainer = [view_controller_ getAccessibilitySelectionVliew];
++  id accessibilityContainer = [view_controller_ getAccessibilitySelectionView];
+ #else
+   id accessibilityContainer = [root accessibilityContainer];
+ #endif

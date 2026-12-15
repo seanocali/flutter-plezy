@@ -1,0 +1,43 @@
+From ba0d1801346ed65c099c5f0d5bde7c6d1c71ed63 Mon Sep 17 00:00:00 2001
+From: edde746 <86283021+edde746@users.noreply.github.com>
+Date: Thu, 23 Apr 2026 23:02:05 +0200
+Subject: [PATCH 26/54] tvos: emit apple-tvos swift target triple when is_tvos
+
+
+diff --git a/engine/src/build/config/darwin/BUILD.gn b/engine/src/build/config/darwin/BUILD.gn
+index c0e8629b..fca363aa 100644
+--- a/engine/src/build/config/darwin/BUILD.gn
++++ b/engine/src/build/config/darwin/BUILD.gn
+@@ -23,7 +23,10 @@ config("compiler") {
+   }
+ 
+   # OS and deployment target.
+-  if (is_ios) {
++  if (is_ios && is_tvos) {
++    _triplet_os = "apple-tvos"
++    _deployment_target = tvos_deployment_target
++  } else if (is_ios) {
+     _triplet_os = "apple-ios"
+     _deployment_target = ios_deployment_target
+   } else if (is_mac) {
+@@ -31,6 +34,7 @@ config("compiler") {
+     _deployment_target = mac_deployment_target
+   }
+ 
++
+   # swiftc -swift-version flag.
+   #
+   # Swift 6 transition: As of April 2025, no public Flutter framework API is
+diff --git a/engine/src/build/config/darwin/darwin_sdk.gni b/engine/src/build/config/darwin/darwin_sdk.gni
+index e12843f2..cd1d8226 100644
+--- a/engine/src/build/config/darwin/darwin_sdk.gni
++++ b/engine/src/build/config/darwin/darwin_sdk.gni
+@@ -272,6 +272,7 @@ if (darwin_target_arch == "x64") {
+   darwin_target_arch = "x86_64"
+ }
+ darwin_target_sim = ""
+-if (is_ios && use_ios_simulator) {
++if (is_ios && ((is_tvos && use_tvos_simulator) ||
++               (!is_tvos && use_ios_simulator))) {
+   darwin_target_sim = "-simulator"
+ }

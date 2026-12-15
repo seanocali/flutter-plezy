@@ -1,0 +1,134 @@
+From 17506ac892c08991a9e9c7dcbec52ab75d08d8b3 Mon Sep 17 00:00:00 2001
+From: edde746 <86283021+edde746@users.noreply.github.com>
+Date: Thu, 23 Apr 2026 21:56:46 +0200
+Subject: [PATCH 10/54] tvos: port FlutterViewControllerTest (guard iOS-only
+ tests)
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewControllerTest.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewControllerTest.mm
+index 61d2d5ae..94b52501 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewControllerTest.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewControllerTest.mm
+@@ -579,6 +579,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   XCTAssertTrue(keyboardSpringAnimation != nil);
+ }
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ /**
+  * @brief Verifies that simultaneous compounding animation calls are handled correctly.
+  *
+@@ -684,7 +685,9 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+ 
+   [manager invalidate];
+ }
++#endif
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testShouldIgnoreKeyboardNotification {
+   FlutterViewController* viewController =
+       [[FlutterViewController alloc] initWithEngine:self.mockEngine nibName:nil bundle:nil];
+@@ -779,7 +782,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+ 
+   [(id)viewControllerMock stopMocking];
+ }
+-
++#endif
+ - (void)testKeyboardAnimationWillNotCrashWhenEngineDestroyed {
+   FlutterEngine* engine = [[FlutterEngine alloc] init];
+   [engine runWithEntrypoint:nil];
+@@ -885,6 +888,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   [mockCADisplayLink stopMocking];
+ }
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testCalculateKeyboardAttachMode {
+   FlutterViewController* viewController =
+       [[FlutterViewController alloc] initWithEngine:self.mockEngine nibName:nil bundle:nil];
+@@ -1013,6 +1017,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   keyboardMode = [viewController.keyboardInsetManager calculateKeyboardAttachMode:notification];
+   XCTAssertTrue(keyboardMode == FlutterKeyboardModeHidden);
+ }
++#endif
+ 
+ - (void)testCalculateMultitaskingAdjustment {
+   UIScreen* screen = [UIScreen mainScreen];
+@@ -1060,6 +1065,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   XCTAssertTrue(inset == 300 * screen.scale);
+ }
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testHandleKeyboardNotification {
+   UIScreen* screen = [self setUpMockScreen];
+   CGFloat screenWidth = screen.bounds.size.width;
+@@ -1104,7 +1110,9 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+ 
+   [manager invalidate];
+ }
++#endif
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testEnsureBottomInsetIsZeroWhenKeyboardDismissed {
+   FlutterEnginePartialMock* engine = [[FlutterEnginePartialMock alloc] init];
+   [engine runWithEntrypoint:nil];
+@@ -1193,6 +1201,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   XCTAssertNil([viewController.keyboardInsetManager keyboardAnimationView]);
+   XCTAssertNil([viewController.keyboardInsetManager keyboardSpringAnimation]);
+ }
++#endif
+ 
+ - (void)testEnsureViewportMetricsWillInvokeAndDisplayLinkWillInvalidateInViewDidDisappear {
+   FlutterEnginePartialMock* engine = [[FlutterEnginePartialMock alloc] init];
+@@ -1907,6 +1916,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   [mockNavigationChannel stopMocking];
+ }
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testPerformOrientationUpdateForcesOrientationChange {
+   [self orientationTestWithOrientationUpdate:UIInterfaceOrientationMaskPortrait
+                           currentOrientation:UIInterfaceOrientationLandscapeLeft
+@@ -1983,7 +1993,9 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+                         didChangeOrientation:YES
+                         resultingOrientation:UIInterfaceOrientationPortrait];
+ }
++#endif
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testPerformOrientationUpdateDoesNotForceOrientationChange {
+   [self orientationTestWithOrientationUpdate:UIInterfaceOrientationMaskAll
+                           currentOrientation:UIInterfaceOrientationPortrait
+@@ -2050,9 +2062,11 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+                         didChangeOrientation:NO
+                         resultingOrientation:static_cast<UIInterfaceOrientation>(0)];
+ }
++#endif
+ 
+ // Perform an orientation update test that fails when the expected outcome
+ // for an orientation update is not met
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)orientationTestWithOrientationUpdate:(UIInterfaceOrientationMask)mask
+                           currentOrientation:(UIInterfaceOrientation)currentOrientation
+                         didChangeOrientation:(BOOL)didChange
+@@ -2113,6 +2127,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   [mockApplication stopMocking];
+   XCTAssertNil(weakPreferences);
+ }
++#endif
+ 
+ // Creates a mocked UITraitCollection with nil values for everything except accessibilityContrast,
+ // which is set to the given "contrast".
+@@ -2169,6 +2184,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   engine.viewController = nil;
+ }
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (void)testHideOverlay {
+   FlutterDartProject* project = [[FlutterDartProject alloc] init];
+   FlutterEngine* engine = [[FlutterEngine alloc] initWithName:@"foobar" project:project];
+@@ -2182,6 +2198,7 @@ extern NSNotificationName const FlutterViewControllerWillDealloc;
+   XCTAssertTrue(realVC.prefersHomeIndicatorAutoHidden, @"");
+   engine.viewController = nil;
+ }
++#endif
+ 
+ - (void)testNotifyLowMemory {
+   FlutterEnginePartialMock* mockEngine = [[FlutterEnginePartialMock alloc] init];

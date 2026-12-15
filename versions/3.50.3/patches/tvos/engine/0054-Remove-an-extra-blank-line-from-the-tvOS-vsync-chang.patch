@@ -1,0 +1,15 @@
+From f611355da24470b1292567ec0c894ee11ceb1562 Mon Sep 17 00:00:00 2001
+From: Plebeian engine build <plebeian-engine-build@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 13:50:49 -0800
+Subject: [PATCH 54/54] Remove an extra blank line from the tvOS vsync change
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm
+index 08e41c47..793b7a3b 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/vsync_waiter_ios.mm
+@@ -101,4 +101,3 @@ CFTimeInterval VsyncWaiterIOS::SnapDuration(CFTimeInterval duration, double max_
+ }
+ 
+ }  // namespace flutter
+-

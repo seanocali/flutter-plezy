@@ -1,0 +1,55 @@
+From 2c975558b140511bb4bb5949e4151aa7ddeadfd5 Mon Sep 17 00:00:00 2001
+From: tvOS port <tvos@local>
+Date: Mon, 18 May 2026 20:36:49 +0200
+Subject: [PATCH 38/54] tvos: guard iOS 18 accessibility settings availability
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/AccessibilityFeatures.swift b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/AccessibilityFeatures.swift
+index de21e827..ac9cad54 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/AccessibilityFeatures.swift
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/AccessibilityFeatures.swift
+@@ -79,7 +79,7 @@ class AccessibilityFeatures: NSObject {
+             AccessibilityFeatures.videosAutoPlayStatusDidChangeNotification,
+         ]
+         
+-        if #available(iOS 18.0, *) {
++        if #available(iOS 18.0, tvOS 18.0, *) {
+             names.append(contentsOf: [
+                 AccessibilityFeatures.animatedImagesAutoPlayStatusDidChangeNotification,
+                 AccessibilityFeatures.deterministicCursorStatusDidChangeNotification,
+@@ -170,7 +170,7 @@ class AccessibilityFeatures: NSObject {
+     }
+     
+     /// Notification name for changes to `Auto-Play Animated Images` setting.
+-    @available(iOS 18.0, *)
++    @available(iOS 18.0, tvOS 18.0, *)
+     @objc static var animatedImagesAutoPlayStatusDidChangeNotification: String {
+         return AccessibilitySettings.animatedImagesEnabledDidChangeNotification.rawValue
+     }
+@@ -179,7 +179,7 @@ class AccessibilityFeatures: NSObject {
+     ///
+     /// Defaults to `true` on iOS versions earlier than 18.
+     @objc func isAnimatedImagesAutoPlayEnabled() -> Bool {
+-        if #available(iOS 18.0, *) {
++        if #available(iOS 18.0, tvOS 18.0, *) {
+             return AccessibilitySettings.animatedImagesEnabled
+         }
+         return true
+@@ -196,7 +196,7 @@ class AccessibilityFeatures: NSObject {
+     }
+     
+     /// Notification name for changes to `Prefer Non-Blinking Cursor` setting.
+-    @available(iOS 18.0, *)
++    @available(iOS 18.0, tvOS 18.0, *)
+     @objc static var deterministicCursorStatusDidChangeNotification: String {
+         return AccessibilitySettings.prefersNonBlinkingTextInsertionIndicatorDidChangeNotification.rawValue
+     }
+@@ -205,7 +205,7 @@ class AccessibilityFeatures: NSObject {
+     ///
+     /// Defaults to `false` on iOS versions earlier than 18.
+     @objc func isDeterministicCursorEnabled() -> Bool {
+-        if #available(iOS 18.0, *) {
++        if #available(iOS 18.0, tvOS 18.0, *) {
+             return AccessibilitySettings.prefersNonBlinkingTextInsertionIndicator
+         }
+         return false

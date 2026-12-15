@@ -1,0 +1,226 @@
+From 26ceed0d641c6969cd77037b4884e65b023cdca0 Mon Sep 17 00:00:00 2001
+From: edde746 <86283021+edde746@users.noreply.github.com>
+Date: Thu, 23 Apr 2026 21:59:15 +0200
+Subject: [PATCH 11/54] tvos: port SemanticsObject and accessibility_bridge
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.h b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.h
+index 43f6f1b4..caaf870f 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.h
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.h
+@@ -193,9 +193,11 @@ constexpr float kScrollExtentMaxForInf = 1000;
+ 
+ /// The semantics object for switch buttons. This class creates an UISwitch to interact with the
+ /// iOS.
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ @interface FlutterSwitchSemanticsObject : SemanticsObject
+ 
+ @end
++#endif
+ 
+ /// The semantics object for scrollable containers. Creates a `FlutterSemanticsScrollView`
+ /// (`UIScrollView` subclass) to represent the scrollable to iOS accessibility services.
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.mm
+index 906ce2a2..905b9fe9 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/SemanticsObject.mm
+@@ -115,10 +115,13 @@ int ScrollableSemanticsActions() {
+ - (nullable id)_accessibilityHitTest:(CGPoint)point withEvent:(nullable UIEvent*)event;
+ @end
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ @interface FlutterSwitchSemanticsObject ()
+ @property(nonatomic, retain, readonly) UISwitch* nativeSwitch;
+ @end
++#endif
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ @implementation FlutterSwitchSemanticsObject
+ 
+ - (instancetype)initWithBridge:(fml::WeakPtr<flutter::AccessibilityBridgeIos>)bridge
+@@ -161,6 +164,7 @@ int ScrollableSemanticsActions() {
+ }
+ 
+ @end  // FlutterSwitchSemanticsObject
++#endif  // End of #if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ 
+ @interface FlutterScrollableSemanticsObject ()
+ @property(nonatomic) FlutterSemanticsScrollView* scrollView;
+@@ -530,10 +534,14 @@ int ScrollableSemanticsActions() {
+         break;
+       }
+       case flutter::StringAttributeType::kSpellOut: {
+-        NSDictionary* attributeDict = @{
+-          UIAccessibilitySpeechAttributeSpellOut : @YES,
+-        };
+-        [attributedString setAttributes:attributeDict range:range];
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
++        if (@available(iOS 13.0, tvOS 13.0, *)) {
++          NSDictionary* attributeDict = @{
++            UIAccessibilitySpeechAttributeSpellOut : @YES,
++          };
++          [attributedString setAttributes:attributeDict range:range];
++        }
++#endif
+         break;
+       }
+     }
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm
+index a8c666c8..605e05e7 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/accessibility_bridge.mm
+@@ -11,6 +11,7 @@
+ #import "flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController_Internal.h"
+ #import "flutter/shell/platform/darwin/ios/framework/Source/TextInputSemanticsObject.h"
+ #import "flutter/shell/platform/darwin/ios/platform_view_ios.h"
++#import "flutter/shell/platform/darwin/ios/framework/Source/FlutterAccessibilitySelectionView.h"
+ 
+ #include "flutter/common/constants.h"
+ 
+@@ -107,8 +108,8 @@ void AccessibilityBridge::AccessibilityObjectDidLoseFocus(int32_t id) {
+ void AccessibilityBridge::UpdateSemantics(
+     flutter::SemanticsNodeUpdates nodes,
+     const flutter::CustomAccessibilityActionUpdates& actions) {
+-  BOOL layoutChanged = NO;
+-  BOOL scrollOccured = NO;
++  [[maybe_unused]] BOOL layoutChanged = NO;
++  [[maybe_unused]] BOOL scrollOccured = NO;
+   BOOL needsAnnouncement = NO;
+   for (const auto& entry : actions) {
+     const flutter::CustomAccessibilityAction& action = entry.second;
+@@ -120,6 +121,21 @@ void AccessibilityBridge::UpdateSemantics(
+   BOOL shouldPostAccessibilityNotifications =
+       view_controller_ && ViewIfLoaded() &&
+       !ios_delegate_->IsFlutterViewControllerPresentingModalViewController(view_controller_);
++
++#if defined(TARGET_OS_TV) && TARGET_OS_TV
++  // tvOS approach: the accessibility focus rectangle is only visible when the UIView is the
++  // topmost view and is focused. The SemanticsObject (based on UIAccessibilityElement) is not a
++  // real focusable element. To work around this, a single UIView-based overlay is used to show
++  // the focus rectangle. When a semantics object gains focus, the overlay moves to its rect.
++  // Reset stale focus before processing the update.
++  if (last_focused_semantics_object_id_ != kSemanticObjectIdInvalid) {
++    SemanticsObject* object = objects_[@(last_focused_semantics_object_id_)];
++    if (!object || !object.node.HasFlag(flutter::SemanticsFlags::kIsFocused)) {
++      last_focused_semantics_object_id_ = kSemanticObjectIdInvalid;
++    }
++  }
++#endif
++
+   for (const auto& entry : nodes) {
+     const flutter::SemanticsNode& node = entry.second;
+     SemanticsObject* object = GetOrCreateObject(node.id, nodes);
+@@ -127,6 +143,15 @@ void AccessibilityBridge::UpdateSemantics(
+     scrollOccured = scrollOccured || [object nodeWillCauseScroll:&node];
+     needsAnnouncement = [object nodeShouldTriggerAnnouncement:&node];
+     [object setSemanticsNode:&node];
++
++#if defined(TARGET_OS_TV) && TARGET_OS_TV
++    // Store focus uid, this could be changed in this update.
++    if (node.HasFlag(flutter::SemanticsFlags::kIsFocused) &&
++        (object.accessibilityLabel != nil && object.accessibilityLabel.length > 0)) {
++      last_focused_semantics_object_id_ = node.id;
++    }
++#endif
++
+     NSUInteger newChildCountInTraversalOrder = node.childrenInTraversalOrder.size();
+     NSMutableArray* newChildren =
+         [[NSMutableArray alloc] initWithCapacity:newChildCountInTraversalOrder];
+@@ -134,6 +159,7 @@ void AccessibilityBridge::UpdateSemantics(
+       SemanticsObject* child = GetOrCreateObject(node.childrenInTraversalOrder[i], nodes);
+       [newChildren addObject:child];
+     }
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+     NSUInteger newChildCountInHitTestOrder = node.childrenInHitTestOrder.size();
+     NSMutableArray* newChildrenInHitTestOrder =
+         [[NSMutableArray alloc] initWithCapacity:newChildCountInHitTestOrder];
+@@ -141,8 +167,11 @@ void AccessibilityBridge::UpdateSemantics(
+       SemanticsObject* child = GetOrCreateObject(node.childrenInHitTestOrder[i], nodes);
+       [newChildrenInHitTestOrder addObject:child];
+     }
++#endif
+     object.children = newChildren;
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+     object.childrenInHitTestOrder = newChildrenInHitTestOrder;
++#endif
+     if (!node.customAccessibilityActions.empty()) {
+       NSMutableArray<FlutterCustomAccessibilityAction*>* accessibilityCustomActions =
+           [[NSMutableArray alloc] init];
+@@ -183,7 +212,7 @@ void AccessibilityBridge::UpdateSemantics(
+ 
+   SemanticsObject* root = objects_[@(kRootNodeId)];
+ 
+-  bool routeChanged = false;
++  [[maybe_unused]] bool routeChanged = false;
+   SemanticsObject* lastAdded = nil;
+ 
+   if (root) {
+@@ -237,6 +266,18 @@ void AccessibilityBridge::UpdateSemantics(
+     return;
+   }
+ 
++#if defined(TARGET_OS_TV) && TARGET_OS_TV
++  // tvOS presents the selected semantics through one view-based focus item.
++  FlutterAccessibilitySelectionView* overlay = [view_controller_ getAccessibilitySelectionVliew];
++  if (overlay) {
++    SemanticsObject* focused = root ? objects_[@(last_focused_semantics_object_id_)] : nil;
++    [overlay updateSemantics:focused];
++    if (focused) {
++      ios_delegate_->PostAccessibilityNotification(UIAccessibilityLayoutChangedNotification,
++                                                   overlay);
++    }
++  }
++#else
+   layoutChanged = layoutChanged || [doomed_uids count] > 0;
+ 
+   if (routeChanged) {
+@@ -262,6 +303,7 @@ void AccessibilityBridge::UpdateSemantics(
+         UIAccessibilityPageScrolledNotification,
+         FindNextFocusableIfNecessary().nativeAccessibility);
+   }
++#endif
+ }
+ 
+ void AccessibilityBridge::DispatchSemanticsAction(int32_t node_uid,
+@@ -302,10 +344,12 @@ static SemanticsObject* CreateObject(const flutter::SemanticsNode& node,
+   if (node.flags.isTextField && !node.flags.isReadOnly) {
+     // Text fields are backed by objects that implement UITextInput.
+     return [[TextInputSemanticsObject alloc] initWithBridge:weak_ptr uid:node.id];
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+   } else if (!node.flags.isInMutuallyExclusiveGroup &&
+              (node.flags.isToggled != flutter::SemanticsTristate::kNone ||
+               node.flags.isChecked != flutter::SemanticsCheckState::kNone)) {
+     return [[FlutterSwitchSemanticsObject alloc] initWithBridge:weak_ptr uid:node.id];
++#endif
+   } else if (node.flags.hasImplicitScrolling) {
+     return [[FlutterScrollableSemanticsObject alloc] initWithBridge:weak_ptr uid:node.id];
+   } else if (node.IsPlatformViewNode()) {
+@@ -424,9 +468,16 @@ void AccessibilityBridge::ClearAccessibilityElementsIfOwnedByBridge(UIView* view
+   if (!view) {
+     return;
+   }
++#if defined(TARGET_OS_TV) && TARGET_OS_TV
++  FlutterAccessibilitySelectionView* overlay = [view_controller_ getAccessibilitySelectionVliew];
++  if (overlay && view.accessibilityElements.firstObject == overlay) {
++    view.accessibilityElements = nil;
++  }
++#else
+   if (AccessibilityElementsWereInstalledByBridge(view.accessibilityElements)) {
+     view.accessibilityElements = nil;
+   }
++#endif
+ }
+ 
+ void AccessibilityBridge::UpdateAccessibilityElementsForCurrentView() {
+@@ -439,7 +490,11 @@ void AccessibilityBridge::UpdateAccessibilityElementsForCurrentView() {
+     view.accessibilityElements = nil;
+     return;
+   }
++#if defined(TARGET_OS_TV) && TARGET_OS_TV
++  id accessibilityContainer = [view_controller_ getAccessibilitySelectionVliew];
++#else
+   id accessibilityContainer = [root accessibilityContainer];
++#endif
+   if (!accessibilityContainer) {
+     view.accessibilityElements = nil;
+     return;

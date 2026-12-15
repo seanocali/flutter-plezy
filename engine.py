@@ -250,7 +250,10 @@ class Ctx:
                           "gen", gn_out_rel], cwd=engine_src)
 
         self.log(f"[ninja] -C {gn_out_rel} {' '.join(ninja_targets)}")
-        self.run(["ninja", "-C", gn_out_rel, *ninja_targets], cwd=engine_src)
+        ninja_name = "ninja.exe" if self.platform == "win32" else "ninja"
+        pinned_ninja = self.monorepo_root() / "third_party" / "ninja" / ninja_name
+        ninja = [pinned_ninja] if pinned_ninja.is_file() else self.launch("ninja")
+        self.run([*ninja, "-C", gn_out_rel, *ninja_targets], cwd=engine_src)
 
         self._promote(gn_out, out_dir, promote)
         self.log("")
@@ -314,6 +317,7 @@ solutions = [
     "url": "{url}",
     "deps_file": "DEPS",
     "custom_deps": {{}},
+    "custom_vars": {custom_vars},
     "safesync_url": "",
   }},
 ]
@@ -331,8 +335,11 @@ def cmd_fetch(ctx: Ctx, args) -> None:
     gclient_file = src_root / ".gclient"
     if not gclient_file.exists():
         ctx.log(f"[gclient] writing {gclient_file}")
-        gclient_file.write_text(GCLIENT_TEMPLATE.format(url=lock["ENGINE_REPO"]),
-                                encoding="utf-8")
+        custom_vars = {"download_android_deps": False} if ctx.platform == "darwin" else {}
+        gclient_file.write_text(
+            GCLIENT_TEMPLATE.format(url=lock["ENGINE_REPO"], custom_vars=repr(custom_vars)),
+            encoding="utf-8",
+        )
 
     rev = ctx.engine_base_ref(lock)
     ctx.log(f"[gclient] syncing {src_root} at {rev}")
@@ -515,8 +522,10 @@ def _package_tvos(ctx: Ctx) -> None:
 # Windows: the cache-layout flutter zips for each host variant, repacked into a
 # single zip consumers extract over bin/cache/artifacts/engine/windows-x64{,-release}/.
 WINDOWS_PACKAGE_ITEMS = (
-    ("host_debug", "windows-x64"),
-    ("host_release", "windows-x64-release"),
+    ("host_debug", "windows-x64", "x64"),
+    ("host_release", "windows-x64-release", "x64"),
+    ("host_debug_arm64", "windows-arm64", "arm64"),
+    ("host_release_arm64", "windows-arm64-release", "arm64"),
 )
 
 
@@ -531,12 +540,15 @@ def _package_windows(ctx: Ctx) -> None:
     stage.mkdir(parents=True)
 
     missing = []
-    for variant, cache_dir in WINDOWS_PACKAGE_ITEMS:
+    variants = load_build_module(ctx).VARIANTS.get("win32", {})
+    for variant, cache_dir, architecture in WINDOWS_PACKAGE_ITEMS:
+        if architecture == "arm64" and variant not in variants:
+            continue
         archive_root = out_version / variant / "zip_archives"
-        flutter_zip = next(archive_root.rglob("windows-x64-flutter.zip"), None) \
-            if archive_root.is_dir() else None
+        archive_name = f"windows-{architecture}-flutter.zip"
+        flutter_zip = next(archive_root.rglob(archive_name), None)
         if flutter_zip is None:
-            missing.append(f"{variant}: zip_archives/.../windows-x64-flutter.zip")
+            missing.append(f"{variant}: zip_archives/.../{archive_name}")
             continue
         dst = stage / cache_dir
         dst.mkdir(parents=True)
