@@ -1,0 +1,77 @@
+name: Build Apple TV engine
+
+on:
+  push:
+    branches: [codex/flutter-3.50.3]
+    paths:
+      - engine.py
+      - versions/3.50.3/**
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile ${{ matrix.variant }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [host_release, tvos_release, tvos_debug_sim_unopt_arm64]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      DEPOT_TOOLS_METRICS: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check toolchain and storage
+        run: |
+          xcodebuild -version
+          xcrun --sdk appletvos --show-sdk-path
+          xcrun --sdk appletvsimulator --show-sdk-path
+          df -h .
+      - name: Download and patch Flutter sources
+        run: |
+          git config --global user.name 'Plebeian engine build'
+          git config --global user.email 'plebeian-engine-build@users.noreply.github.com'
+          python3 -u engine.py fetch 3.50.3
+          python3 -u engine.py apply 3.50.3 --platform tvos
+      - name: Compile engine
+        run: python3 -u engine.py build 3.50.3 "$VARIANT"
+      - name: Archive engine files
+        run: tar -czf "$RUNNER_TEMP/$VARIANT.tar.gz" -C out/3.50.3 "$VARIANT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.variant }}
+          path: ${{ runner.temp }}/${{ matrix.variant }}.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
+  package:
+    runs-on: ubuntu-24.04
+    needs: compile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          path: artifacts
+          merge-multiple: true
+      - name: Package and hash Apple TV engine
+        run: |
+          mkdir -p out/3.50.3
+          for variant in host_release tvos_release tvos_debug_sim_unopt_arm64; do
+            tar -xzf "artifacts/$variant.tar.gz" -C out/3.50.3
+          done
+          python3 engine.py package 3.50.3 --platform tvos
+          cd out/packages
+          sha256sum flutter-tvos-3.50.3.tar.gz > flutter-tvos-3.50.3.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-tvos-3.50.3
+          path: out/packages/flutter-tvos-3.50.3.*
+          compression-level: 0
+          if-no-files-found: error
