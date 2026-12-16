@@ -1,0 +1,45 @@
+From b66efb00f5c84866a8a938c12b914b4383922820 Mon Sep 17 00:00:00 2001
+From: Plebeian engine build <plebeian-engine-build@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 19:32:44 -0800
+Subject: [PATCH] Keep the iOS translation controller out of Apple TV engine
+ builds
+
+
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/BUILD.gn b/engine/src/flutter/shell/platform/darwin/ios/BUILD.gn
+index 0f1f89b1..957a90c1 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/BUILD.gn
++++ b/engine/src/flutter/shell/platform/darwin/ios/BUILD.gn
+@@ -68,10 +68,12 @@ source_set("InternalFlutterSwift") {
+     "framework/Source/KeyboardInsetManager.swift",
+     "framework/Source/LaunchEngine.swift",
+     "framework/Source/SplashScreenManager.swift",
+-    "framework/Source/TranslateViewController.swift",
+     "framework/Source/UIPressProxy.swift",
+     "framework/Source/VSyncClient.swift",
+   ]
++  if (!is_tvos) {
++    sources += [ "framework/Source/TranslateViewController.swift" ]
++  }
+   public = _flutter_framework_headers + framework_common_headers
+ }
+ 
+diff --git a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.mm b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.mm
+index a8cca0b0..d6cc19fc 100644
+--- a/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.mm
++++ b/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformPlugin.mm
+@@ -485,6 +485,7 @@ static void SetStatusBarStyleForSharedApplication(UIStatusBarStyle style) {
+ }
+ #endif
+ 
++#if !(defined(TARGET_OS_TV) && TARGET_OS_TV)
+ - (CGRect)popoverSourceRectForCurrentSelection {
+   FlutterTextInputPlugin* textInputPlugin = [self.engine textInputPlugin];
+   UITextRange* range = textInputPlugin.textInputView.selectedTextRange;
+@@ -532,6 +533,7 @@ static void SetStatusBarStyleForSharedApplication(UIStatusBarStyle style) {
+     [translateViewController didMoveToParentViewController:flutterViewController];
+   }
+ }
++#endif
+ 
+ - (UITextField*)textField {
+   if (_textField == nil) {

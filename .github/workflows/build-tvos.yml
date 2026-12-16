@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   compile:
@@ -20,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [host_release, tvos_release, tvos_debug_sim_unopt_arm64]
+        # Reuse a successful host variant when retrying the same Flutter/Dart pins.
+        variant: ${{ fromJSON(vars.TVOS_3503_HOST_ARTIFACT_RUN != '' && '["tvos_release", "tvos_debug_sim_unopt_arm64"]' || '["host_release", "tvos_release", "tvos_debug_sim_unopt_arm64"]') }}
     env:
       VARIANT: ${{ matrix.variant }}
       DEPOT_TOOLS_METRICS: '0'
@@ -34,6 +36,13 @@ jobs:
           xcrun --sdk appletvos --show-sdk-path
           xcrun --sdk appletvsimulator --show-sdk-path
           df -h .
+      - name: Install the Xcode Metal toolchain
+        if: matrix.variant != 'host_release'
+        run: |
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun metal --version
       - name: Download and patch Flutter sources
         run: |
           git config --global user.name 'Plebeian engine build'
@@ -63,6 +72,13 @@ jobs:
           pattern: engine-*
           path: artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: vars.TVOS_3503_HOST_ARTIFACT_RUN != ''
+        with:
+          name: engine-host_release
+          path: artifacts
+          run-id: ${{ vars.TVOS_3503_HOST_ARTIFACT_RUN }}
+          github-token: ${{ github.token }}
       - name: Package and hash Apple TV engine
         run: |
           mkdir -p out/3.50.3

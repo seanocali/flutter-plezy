@@ -1,0 +1,32 @@
+From fa5dc3366b306092e6b4e434930a77d3ab218a6f Mon Sep 17 00:00:00 2001
+From: Plebeian engine build <plebeian-engine-build@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 19:32:44 -0800
+Subject: [PATCH] Fix the Impeller half-pixel build with the Windows C++
+ library
+
+
+diff --git a/engine/src/flutter/impeller/entity/geometry/line_geometry.cc b/engine/src/flutter/impeller/entity/geometry/line_geometry.cc
+index 3664645b..3aed8c2c 100644
+--- a/engine/src/flutter/impeller/entity/geometry/line_geometry.cc
++++ b/engine/src/flutter/impeller/entity/geometry/line_geometry.cc
+@@ -3,6 +3,9 @@
+ // found in the LICENSE file.
+ 
+ #include "impeller/entity/geometry/line_geometry.h"
++
++#include <cmath>
++
+ #include "impeller/entity/contents/pipelines.h"
+ #include "impeller/entity/geometry/geometry.h"
+ 
+@@ -82,9 +85,7 @@ namespace {
+ /// Minimizes the err when rounding to the closest 0.5 value.
+ /// If we round up, it drops down a half.  If we round down it bumps up a half.
+ Scalar RoundToHalf(Scalar x) {
+-  Scalar whole;
+-  std::modf(x, &whole);
+-  return whole + 0.5;
++  return std::trunc(x) + 0.5;
+ }
+ }  // namespace
+ 
